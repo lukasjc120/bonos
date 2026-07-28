@@ -3,22 +3,53 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Cotizaciones de bonos soberanos argentinos en dólares (AL30D, GD30D, AL29D, GD35D).">
   <title>Cotizaciones - Bonos Soberanos Argentina</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
   <div class="container">
     <header>
-      <h1>Bonos del Estado Argentino</h1>
+      <div class="title-row">
+        <h1>Bonos del Estado Argentino</h1>
+        <button id="refresh-btn" class="refresh-btn" aria-label="Actualizar cotizaciones">
+          <span class="refresh-icon" aria-hidden="true">⟳</span> Actualizar
+        </button>
+      </div>
       <div class="updated">
         Última actualización: <span id="timestamp">Cargando...</span>
+      </div>
+
+      <div class="controls">
+        <input
+          type="text"
+          id="search-input"
+          class="search-input"
+          placeholder="Buscar por ticker o nombre..."
+          aria-label="Buscar bono"
+        >
+        <select id="sort-select" class="sort-select" aria-label="Ordenar por">
+          <option value="ticker">Ordenar: Ticker (A-Z)</option>
+          <option value="price-desc">Ordenar: Precio (mayor a menor)</option>
+          <option value="price-asc">Ordenar: Precio (menor a mayor)</option>
+          <option value="variation-desc">Ordenar: Variación (mayor a menor)</option>
+          <option value="variation-asc">Ordenar: Variación (menor a mayor)</option>
+        </select>
       </div>
     </header>
 
     <main class="grid" id="bonds-container">
       <!-- Las tarjetas de bonos se insertarán dinámicamente aquí -->
     </main>
+
+    <p id="empty-state" class="empty-state" hidden>
+      No se encontraron bonos que coincidan con la búsqueda.
+    </p>
+
+    <footer class="disclaimer">
+      Datos de muestra con fines demostrativos. No constituye asesoramiento financiero.
+    </footer>
   </div>
 
   <script src="app.js"></script>
