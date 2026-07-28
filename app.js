@@ -37,6 +37,24 @@ const mockBondsData = [
   { ticker: "S16E7", name: "Lecap S16E7 (ene 2027)",   price: 92.40, variation: 0.30,  tir: 38.5, paridad: 94.0, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
   { ticker: "S30A7", name: "Lecap S30A7 (abr 2027)",   price: 88.10, variation: -0.15, tir: 40.2, paridad: 89.5, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
   { ticker: "T15D7", name: "Boncap T15D7 (dic 2027)",  price: 79.50, variation: 0.55,  tir: 42.0, paridad: 81.0, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
+
+  // --- Acciones - Panel Líder (Merval, ARS) ---
+  { ticker: "GGAL", name: "Grupo Financiero Galicia",  price: 6850.00,  variation: 1.80,  open: 6730.00,  dayHigh: 6910.00,  dayLow: 6700.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "YPFD", name: "YPF S.A.",                  price: 38200.00, variation: -0.90, open: 38550.00, dayHigh: 38700.00, dayLow: 38050.00, category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "PAMP", name: "Pampa Energía",              price: 4210.00,  variation: 2.30,  open: 4110.00,  dayHigh: 4245.00,  dayLow: 4095.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "BMA",  name: "Banco Macro",                price: 9750.00,  variation: 0.50,  open: 9700.00,  dayHigh: 9820.00,  dayLow: 9660.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "ALUA", name: "Aluar",                      price: 980.00,   variation: -0.30, open: 985.00,   dayHigh: 992.00,   dayLow: 972.00,   category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "CEPU", name: "Central Puerto",             price: 2150.00,  variation: 1.10,  open: 2125.00,  dayHigh: 2170.00,  dayLow: 2110.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "TXAR", name: "Ternium Argentina",          price: 1620.00,  variation: 0.00,  open: 1618.00,  dayHigh: 1635.00,  dayLow: 1605.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "BYMA", name: "Bolsas y Mercados Argentinos", price: 3480.00, variation: 0.70,  open: 3455.00,  dayHigh: 3510.00,  dayLow: 3440.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+
+  // --- Acciones - Panel General (Merval, ARS) ---
+  { ticker: "CRES", name: "Cresud",                     price: 1890.00,  variation: -0.60, open: 1902.00,  dayHigh: 1915.00,  dayLow: 1880.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
+  { ticker: "EDN",  name: "Edenor",                     price: 1340.00,  variation: 1.40,  open: 1322.00,  dayHigh: 1352.00,  dayLow: 1315.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
+  { ticker: "LOMA", name: "Loma Negra",                  price: 2870.00,  variation: 0.20,  open: 2865.00,  dayHigh: 2890.00,  dayLow: 2850.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
+  { ticker: "SUPV", name: "Grupo Supervielle",           price: 970.00,   variation: -1.20, open: 982.00,   dayHigh: 990.00,   dayLow: 965.00,   category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
+  { ticker: "TGNO4", name: "Transportadora Gas del Norte", price: 1580.00, variation: 0.90, open: 1565.00,  dayHigh: 1595.00,  dayLow: 1558.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
+  { ticker: "MIRG", name: "Mirgor",                      price: 15200.00, variation: 2.60,  open: 14820.00, dayHigh: 15350.00, dayLow: 14800.00, category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
 ];
 
 // Estado de la aplicación: fuente de verdad para los datos, la búsqueda, el orden y el filtro activos
@@ -54,9 +72,10 @@ function applyFiltersAndRender() {
   const term = state.search.trim().toLowerCase();
 
   let filtered = state.bonds.filter(bond => {
-    const matchesType = state.typeFilter === "all" || bond.category === state.typeFilter;
+    const filterKey = bond.category === "accion" ? `${bond.category}-${bond.panel}` : bond.category;
+    const matchesType = state.typeFilter === "all" || state.typeFilter === filterKey;
     const matchesTerm = bond.ticker.toLowerCase().includes(term) ||
-                         bond.name.toLowerCase().includes(term);
+bond.name.toLowerCase().includes(term);
     return matchesType && matchesTerm;
   });
 
@@ -84,7 +103,7 @@ function sortBonds(bonds, criteria) {
     case "variation-asc":
       return sorted.sort((a, b) => a.variation - b.variation);
     case "tir-desc":
-      return sorted.sort((a, b) => b.tir - a.tir);
+      return sorted.sort((a, b) => (b.tir ?? -Infinity) - (a.tir ?? -Infinity));
     case "ticker":
     default:
       return sorted.sort((a, b) => a.ticker.localeCompare(b.ticker));
@@ -104,6 +123,17 @@ function renderBonds(bonds) {
     const changeClass = isPositive ? 'positive' : 'negative';
     const sign = isPositive ? '+' : '';
     const currencySymbol = bond.currency === 'ARS' ? 'ARS $' : 'USD $';
+    const badgeClass = bond.category === 'accion' ? `badge-accion-${bond.panel}` : `badge-${bond.category}`;
+
+    const metricsHtml = bond.tir !== undefined
+      ? `
+        <span class="metric"><span class="metric-label">TIR</span> ${bond.tir.toFixed(1)}%</span>
+        <span class="metric"><span class="metric-label">Paridad</span> ${bond.paridad.toFixed(1)}%</span>
+      `
+      : `
+        <span class="metric"><span class="metric-label">Apertura</span> $${bond.open.toFixed(2)}</span>
+        <span class="metric"><span class="metric-label">Máx/Mín</span> $${bond.dayHigh.toFixed(2)} / $${bond.dayLow.toFixed(2)}</span>
+      `;
 
     const card = document.createElement('div');
     card.className = 'card';
@@ -111,7 +141,7 @@ function renderBonds(bonds) {
     card.innerHTML = `
       <div class="card-top">
         <div class="ticker">${bond.ticker}</div>
-        <span class="badge badge-${bond.category}">${bond.tipoLabel}</span>
+        <span class="badge ${badgeClass}">${bond.tipoLabel}</span>
       </div>
       <div class="bond-name">${bond.name}</div>
       <div class="price">${currencySymbol}${bond.price.toFixed(2)}</div>
@@ -119,8 +149,7 @@ function renderBonds(bonds) {
         ${sign}${bond.variation.toFixed(2)}%
       </div>
       <div class="metrics">
-        <span class="metric"><span class="metric-label">TIR</span> ${bond.tir.toFixed(1)}%</span>
-        <span class="metric"><span class="metric-label">Paridad</span> ${bond.paridad.toFixed(1)}%</span>
+        ${metricsHtml}
       </div>
     `;
 
@@ -224,6 +253,7 @@ function populateCalcInstrumentSelect() {
 
   state.bonds.forEach(bond => {
     const group = groups[bond.category];
+    if (!group) return; // Las acciones no tienen TIR y no aplican a esta calculadora
     if (!group.el) {
       group.el = document.createElement('optgroup');
       group.el.label = group.label;

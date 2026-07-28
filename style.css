@@ -9,6 +9,7 @@
   --red: #ef4444;
   --purple: #a78bfa;
   --gold: #eab308;
+  --orange: #f97316;
   --border-color: #334155;
 }
 
@@ -213,6 +214,16 @@ h1 {
 .badge-letra {
   background-color: rgba(234, 179, 8, 0.15);
   color: var(--gold);
+}
+
+.badge-accion-lider {
+  background-color: rgba(34, 197, 94, 0.15);
+  color: var(--green);
+}
+
+.badge-accion-general {
+  background-color: rgba(249, 115, 22, 0.15);
+  color: var(--orange);
 }
 
 .bond-name {
