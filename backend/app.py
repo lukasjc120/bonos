@@ -1,34 +1,45 @@
 """
 Backend Flask para Renta Fija y Acciones Argentina
 ====================================================
-Obtiene precios en vivo desde data912.com (API pública con fines educativos)
-y los combina con el catálogo de instrumentos (nombre, tipo, moneda, y
-valores de referencia como TIR/paridad que la API pública no provee).
+- GET /api/instrumentos       -> TODOS los bonos, ONs, letras y acciones que
+                                  expone data912.com en vivo (no una lista fija).
+- GET /api/historial/<ticker> -> Evolución del precio para armar un gráfico.
+    * Acciones: histórico REAL vía Yahoo Finance (tickers .BA de BYMA).
+    * Bonos/ONs/Letras: no existe una API gratuita con histórico para estos
+      instrumentos, así que el propio backend va guardando una "foto" del
+      precio cada vez que alguien pide /api/instrumentos (tabla SQLite
+      historial.db). El histórico se arma solo, con el tiempo. Si todavía no
+      hay datos suficientes para el rango pedido, el endpoint lo indica con
+      "limitado": true en vez de inventar valores.
 
 Cómo correrlo:
   1. cd backend
   2. pip install -r requirements.txt
   3. python app.py
-  4. Quedará escuchando en http://localhost:5000
-     El frontend (app.js) ya apunta a esa URL en API_BASE_URL.
+  4. Dejalo corriendo: cuantas más veces se consulte, más completo va a
+     quedar el histórico propio de bonos/ONs/letras.
 
-Nota importante:
-  data912.com se documenta a sí misma como una API "con fines educativos" cuyos
-  datos no son necesariamente en tiempo real de mercado. Es perfecta para
-  practicar consumo de APIs, pero no debe usarse para decisiones de inversión reales.
+Nota: data912.com es una API pública con fines educativos; sus datos no son
+necesariamente el feed oficial de mercado en tiempo real.
 """
 
+import os
 import time
+import sqlite3
 import requests
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 
+try:
+    import yfinance as yf
+except ImportError:
+    yf = None  # El resto de la app sigue funcionando sin histórico de acciones
+
 app = Flask(__name__)
-CORS(app)  # Permite que el frontend (otro origen/puerto) consuma esta API
+CORS(app)
 
 DATA912_BASE = "https://data912.com/live"
 
-# Mapeo de categoría interna -> endpoint de data912
 ENDPOINTS = {
     "bono": "arg_bonds",
     "on": "arg_corp",
@@ -36,56 +47,54 @@ ENDPOINTS = {
     "accion": "arg_stocks",
 }
 
-# Catálogo estático: metadatos de cada instrumento + valores de referencia
-# (TIR, paridad, apertura, máx/mín) que la API pública no provee.
-CATALOG = [
-    # --- Bonos Soberanos (USD) ---
-    {"ticker": "AL30D", "name": "Bonar 2030 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 12.8, "paridad": 61.2, "fallback_price": 58.40, "fallback_variation": 1.25},
-    {"ticker": "GD30D", "name": "Global 2030 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 11.4, "paridad": 64.5, "fallback_price": 61.10, "fallback_variation": -0.45},
-    {"ticker": "AL29D", "name": "Bonar 2029 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 13.1, "paridad": 62.9, "fallback_price": 59.80, "fallback_variation": 2.10},
-    {"ticker": "GD35D", "name": "Global 2035 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 10.9, "paridad": 51.3, "fallback_price": 48.20, "fallback_variation": 0.00},
-    {"ticker": "AL41D", "name": "Bonar 2041 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 10.2, "paridad": 45.8, "fallback_price": 42.50, "fallback_variation": 0.85},
-    {"ticker": "GD38D", "name": "Global 2038 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 10.5, "paridad": 48.6, "fallback_price": 45.90, "fallback_variation": -0.20},
-    {"ticker": "AE38D", "name": "Bonar 2038 (USD)", "category": "bono", "tipoLabel": "Bono Soberano", "currency": "USD", "tir": 10.7, "paridad": 47.1, "fallback_price": 44.30, "fallback_variation": 1.10},
+TIPO_LABELS = {
+    "bono": "Bono Soberano",
+    "on": "Obligación Negociable",
+    "letra": "Letra del Tesoro",
+    "accion": "Acción",
+}
 
-    # --- Obligaciones Negociables (USD) ---
-    {"ticker": "YMCXD", "name": "YPF 2026 ON (USD)", "category": "on", "tipoLabel": "Obligación Negociable", "currency": "USD", "tir": 8.9, "paridad": 98.1, "fallback_price": 97.20, "fallback_variation": 0.15},
-    {"ticker": "PNDCD", "name": "Pampa Energía 2027 ON (USD)", "category": "on", "tipoLabel": "Obligación Negociable", "currency": "USD", "tir": 9.4, "paridad": 96.8, "fallback_price": 95.60, "fallback_variation": -0.10},
-    {"ticker": "TLC1D", "name": "Telecom Argentina 2028 ON (USD)", "category": "on", "tipoLabel": "Obligación Negociable", "currency": "USD", "tir": 9.8, "paridad": 93.5, "fallback_price": 92.10, "fallback_variation": 0.35},
-    {"ticker": "CRESD", "name": "Cresud 2027 ON (USD)", "category": "on", "tipoLabel": "Obligación Negociable", "currency": "USD", "tir": 10.1, "paridad": 91.7, "fallback_price": 90.30, "fallback_variation": 0.60},
+# La API pública solo da el ticker, no el nombre de la empresa/instrumento.
+# Completamos los más comunes; el resto se muestra con su propio ticker.
+NOMBRES_CONOCIDOS = {
+    "AL30D": "Bonar 2030 (USD)", "GD30D": "Global 2030 (USD)", "AL29D": "Bonar 2029 (USD)",
+    "GD35D": "Global 2035 (USD)", "AL41D": "Bonar 2041 (USD)", "GD38D": "Global 2038 (USD)",
+    "AE38D": "Bonar 2038 (USD)",
+    "YMCXD": "YPF ON", "PNDCD": "Pampa Energía ON", "TLC1D": "Telecom Argentina ON", "CRESD": "Cresud ON",
+    "GGAL": "Grupo Financiero Galicia", "YPFD": "YPF S.A.", "PAMP": "Pampa Energía",
+    "BMA": "Banco Macro", "BBAR": "Banco BBVA Argentina", "ALUA": "Aluar",
+    "CEPU": "Central Puerto", "TXAR": "Ternium Argentina", "BYMA": "Bolsas y Mercados Argentinos",
+    "CRES": "Cresud", "EDN": "Edenor", "LOMA": "Loma Negra", "SUPV": "Grupo Supervielle",
+    "TGNO4": "Transportadora Gas del Norte", "TGSU2": "Transportadora Gas del Sur", "MIRG": "Mirgor",
+    "COME": "Sociedad Comercial del Plata", "IRSA": "IRSA", "TRAN": "Transener",
+    "VALO": "Grupo Financiero Valores", "ECOG": "Ecogas Inversiones", "METR": "Metrogas",
+}
 
-    # --- Letras del Tesoro (ARS) ---
-    {"ticker": "S16E7", "name": "Lecap S16E7 (ene 2027)", "category": "letra", "tipoLabel": "Letra del Tesoro", "currency": "ARS", "tir": 38.5, "paridad": 94.0, "fallback_price": 92.40, "fallback_variation": 0.30},
-    {"ticker": "S30A7", "name": "Lecap S30A7 (abr 2027)", "category": "letra", "tipoLabel": "Letra del Tesoro", "currency": "ARS", "tir": 40.2, "paridad": 89.5, "fallback_price": 88.10, "fallback_variation": -0.15},
-    {"ticker": "T15D7", "name": "Boncap T15D7 (dic 2027)", "category": "letra", "tipoLabel": "Letra del Tesoro", "currency": "ARS", "tir": 42.0, "paridad": 81.0, "fallback_price": 79.50, "fallback_variation": 0.55},
+# Aproximación del panel líder del S&P Merval. OJO: el índice se rebalancea
+# cada 6 meses (marzo/septiembre) según liquidez y volumen operado, así que
+# esta lista puede haber quedado desactualizada — verificar en BYMA/S&P si
+# necesitás precisión oficial. Todo lo que no esté acá se clasifica "general".
+PANEL_LIDER = {
+    "GGAL", "YPFD", "PAMP", "BBAR", "BMA", "TXAR", "ALUA", "COME", "TGSU2", "CEPU",
+    "CRES", "EDN", "SUPV", "LOMA", "VALO", "BYMA", "MIRG", "IRSA", "TRAN", "ECOG", "METR",
+}
 
-    # --- Acciones - Panel Líder ---
-    {"ticker": "GGAL", "name": "Grupo Financiero Galicia", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 6730.00, "dayHigh": 6910.00, "dayLow": 6700.00, "fallback_price": 6850.00, "fallback_variation": 1.80},
-    {"ticker": "YPFD", "name": "YPF S.A.", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 38550.00, "dayHigh": 38700.00, "dayLow": 38050.00, "fallback_price": 38200.00, "fallback_variation": -0.90},
-    {"ticker": "PAMP", "name": "Pampa Energía", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 4110.00, "dayHigh": 4245.00, "dayLow": 4095.00, "fallback_price": 4210.00, "fallback_variation": 2.30},
-    {"ticker": "BMA", "name": "Banco Macro", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 9700.00, "dayHigh": 9820.00, "dayLow": 9660.00, "fallback_price": 9750.00, "fallback_variation": 0.50},
-    {"ticker": "ALUA", "name": "Aluar", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 985.00, "dayHigh": 992.00, "dayLow": 972.00, "fallback_price": 980.00, "fallback_variation": -0.30},
-    {"ticker": "CEPU", "name": "Central Puerto", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 2125.00, "dayHigh": 2170.00, "dayLow": 2110.00, "fallback_price": 2150.00, "fallback_variation": 1.10},
-    {"ticker": "TXAR", "name": "Ternium Argentina", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 1618.00, "dayHigh": 1635.00, "dayLow": 1605.00, "fallback_price": 1620.00, "fallback_variation": 0.00},
-    {"ticker": "BYMA", "name": "Bolsas y Mercados Argentinos", "category": "accion", "panel": "lider", "tipoLabel": "Acción Líder", "currency": "ARS", "open": 3455.00, "dayHigh": 3510.00, "dayLow": 3440.00, "fallback_price": 3480.00, "fallback_variation": 0.70},
+# TIR de referencia SOLO para la calculadora de interés compuesto (dato que
+# la API pública no provee). Si un ticker no está acá, no aparece en el
+# selector de la calculadora, pero se puede seguir usando una tasa manual.
+TIR_REFERENCIA = {
+    "AL30D": 12.8, "GD30D": 11.4, "AL29D": 13.1, "GD35D": 10.9, "AL41D": 10.2,
+    "GD38D": 10.5, "AE38D": 10.7,
+    "YMCXD": 8.9, "PNDCD": 9.4, "TLC1D": 9.8, "CRESD": 10.1,
+    "S16E7": 38.5, "S30A7": 40.2, "T15D7": 42.0,
+}
 
-    # --- Acciones - Panel General ---
-    {"ticker": "CRES", "name": "Cresud", "category": "accion", "panel": "general", "tipoLabel": "Acción General", "currency": "ARS", "open": 1902.00, "dayHigh": 1915.00, "dayLow": 1880.00, "fallback_price": 1890.00, "fallback_variation": -0.60},
-    {"ticker": "EDN", "name": "Edenor", "category": "accion", "panel": "general", "tipoLabel": "Acción General", "currency": "ARS", "open": 1322.00, "dayHigh": 1352.00, "dayLow": 1315.00, "fallback_price": 1340.00, "fallback_variation": 1.40},
-    {"ticker": "LOMA", "name": "Loma Negra", "category": "accion", "panel": "general", "tipoLabel": "Acción General", "currency": "ARS", "open": 2865.00, "dayHigh": 2890.00, "dayLow": 2850.00, "fallback_price": 2870.00, "fallback_variation": 0.20},
-    {"ticker": "SUPV", "name": "Grupo Supervielle", "category": "accion", "panel": "general", "tipoLabel": "Acción General", "currency": "ARS", "open": 982.00, "dayHigh": 990.00, "dayLow": 965.00, "fallback_price": 970.00, "fallback_variation": -1.20},
-    {"ticker": "TGNO4", "name": "Transportadora Gas del Norte", "category": "accion", "panel": "general", "tipoLabel": "Acción General", "currency": "ARS", "open": 1565.00, "dayHigh": 1595.00, "dayLow": 1558.00, "fallback_price": 1580.00, "fallback_variation": 0.90},
-    {"ticker": "MIRG", "name": "Mirgor", "category": "accion", "panel": "general", "tipoLabel": "Acción General", "currency": "ARS", "open": 14820.00, "dayHigh": 15350.00, "dayLow": 14800.00, "fallback_price": 15200.00, "fallback_variation": 2.60},
-]
-
-# Cache simple en memoria: { endpoint: (timestamp, data) }
 _cache = {}
 CACHE_TTL_SECONDS = 20
 
 
 def fetch_live_data(endpoint):
-    """Pide a data912.com los precios en vivo de una categoría, con cache corto
-    para no golpear la API de más si el frontend refresca seguido."""
+    """Pide a data912.com los precios en vivo de una categoría, con cache corto."""
     now = time.time()
     if endpoint in _cache:
         cached_at, data = _cache[endpoint]
@@ -93,77 +102,183 @@ def fetch_live_data(endpoint):
             return data
 
     try:
-        resp = requests.get(f"{DATA912_BASE}/{endpoint}", timeout=5)
+        resp = requests.get(f"{DATA912_BASE}/{endpoint}", timeout=8)
         resp.raise_for_status()
         data = resp.json()
         _cache[endpoint] = (now, data)
         return data
     except requests.RequestException as exc:
         print(f"[data912] Error consultando {endpoint}: {exc}")
-        return None
+        return _cache.get(endpoint, (0, None))[1]  # devolvemos el último dato bueno si lo hay
 
 
-def build_symbol_lookup(live_data):
-    """Convierte la respuesta de data912 (lista de filas) en un diccionario
-    symbol -> fila, para poder buscar cada ticker del catálogo en O(1)."""
-    if not live_data:
-        return {}
-    return {row["symbol"].upper(): row for row in live_data if "symbol" in row}
+# ---------------------------------------------------------------------------
+# Base de datos SQLite: acumulamos precios de bonos/ONs/letras con el tiempo
+# ---------------------------------------------------------------------------
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "historial.db")
 
 
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS snapshots (
+            ticker TEXT NOT NULL,
+            ts INTEGER NOT NULL,
+            price REAL NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ticker_ts ON snapshots (ticker, ts)")
+    conn.commit()
+    conn.close()
+
+
+def record_snapshot(ticker, price):
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("INSERT INTO snapshots (ticker, ts, price) VALUES (?, ?, ?)", (ticker, int(time.time()), price))
+    conn.commit()
+    conn.close()
+
+
+def get_snapshots_since(ticker, since_ts):
+    conn = sqlite3.connect(DB_PATH)
+    rows = conn.execute(
+        "SELECT ts, price FROM snapshots WHERE ticker = ? AND ts >= ? ORDER BY ts ASC",
+        (ticker, since_ts),
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def get_first_snapshot_ts(ticker):
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute("SELECT MIN(ts) FROM snapshots WHERE ticker = ?", (ticker,)).fetchone()
+    conn.close()
+    return row[0] if row else None
+
+
+# ---------------------------------------------------------------------------
+# Endpoint principal: todos los instrumentos, en vivo
+# ---------------------------------------------------------------------------
 @app.route("/api/instrumentos")
 def get_instrumentos():
-    # Traemos (con cache) cada endpoint de data912 una sola vez por categoría
-    live_by_endpoint = {}
-    for endpoint in set(ENDPOINTS.values()):
-        live_by_endpoint[endpoint] = build_symbol_lookup(fetch_live_data(endpoint))
-
     result = []
-    for item in CATALOG:
-        endpoint = ENDPOINTS[item["category"]]
-        live_row = live_by_endpoint[endpoint].get(item["ticker"].upper())
 
-        live_price = live_row.get("c") if live_row else None
-        live_variation = live_row.get("pct_change") if live_row else None
+    for category, endpoint in ENDPOINTS.items():
+        live_data = fetch_live_data(endpoint) or []
 
-        if live_price is not None:
-            price = live_price
-            variation = live_variation if live_variation is not None else item["fallback_variation"]
-            is_live = True
-        else:
-            price = item["fallback_price"]
-            variation = item["fallback_variation"]
-            is_live = False
+        for row in live_data:
+            symbol = row.get("symbol")
+            price = row.get("c")
+            if not symbol or price is None:
+                continue  # sin ticker o sin precio no hay nada útil que mostrar
 
-        entry = {
-            "ticker": item["ticker"],
-            "name": item["name"],
-            "category": item["category"],
-            "tipoLabel": item["tipoLabel"],
-            "currency": item["currency"],
-            "price": price,
-            "variation": round(variation, 2) if variation is not None else 0,
-            "live": is_live,
-        }
-        if "panel" in item:
-            entry["panel"] = item["panel"]
-        if "tir" in item:
-            entry["tir"] = item["tir"]
-            entry["paridad"] = item["paridad"]
-        if "open" in item:
-            entry["open"] = item["open"]
-            entry["dayHigh"] = item["dayHigh"]
-            entry["dayLow"] = item["dayLow"]
+            symbol = symbol.upper()
+            variation = row.get("pct_change")
 
-        result.append(entry)
+            entry = {
+                "ticker": symbol,
+                "name": NOMBRES_CONOCIDOS.get(symbol, symbol),
+                "category": category,
+                "tipoLabel": TIPO_LABELS[category],
+                "currency": "ARS" if category == "accion" or not symbol.endswith("D") else "USD",
+                "price": price,
+                "variation": round(variation, 2) if variation is not None else 0,
+                "bid": row.get("px_bid"),
+                "ask": row.get("px_ask"),
+                "volumen": row.get("v"),
+                "live": True,
+            }
+
+            if category == "accion":
+                entry["panel"] = "lider" if symbol in PANEL_LIDER else "general"
+            else:
+                # Guardamos la foto para ir armando el histórico propio de renta fija
+                record_snapshot(symbol, price)
+
+            result.append(entry)
 
     return jsonify(result)
 
 
+# ---------------------------------------------------------------------------
+# Endpoint de histórico
+# ---------------------------------------------------------------------------
+RANGO_A_SEGUNDOS = {
+    "dia": 60 * 60 * 24,
+    "semana": 60 * 60 * 24 * 7,
+    "mes": 60 * 60 * 24 * 30,
+    "6meses": 60 * 60 * 24 * 30 * 6,
+    "1anio": 60 * 60 * 24 * 365,
+    "5anios": 60 * 60 * 24 * 365 * 5,
+}
+
+# (period, interval) de yfinance para cada rango
+RANGO_A_YFINANCE = {
+    "dia": ("1d", "5m"),
+    "semana": ("5d", "30m"),
+    "mes": ("1mo", "1d"),
+    "6meses": ("6mo", "1d"),
+    "1anio": ("1y", "1d"),
+    "5anios": ("5y", "1wk"),
+}
+
+
+@app.route("/api/historial/<ticker>")
+def get_historial(ticker):
+    ticker = ticker.upper()
+    rango = request.args.get("rango", "mes")
+    if rango not in RANGO_A_SEGUNDOS:
+        return jsonify({"error": "Rango inválido. Usá: dia, semana, mes, 6meses, 1anio o 5anios"}), 400
+
+    stocks_live = fetch_live_data("arg_stocks") or []
+    es_accion = any((row.get("symbol") or "").upper() == ticker for row in stocks_live)
+
+    if es_accion:
+        if yf is None:
+            return jsonify({
+                "error": "Falta instalar 'yfinance' en el backend (pip install yfinance) para ver histórico de acciones."
+            }), 500
+
+        period, interval = RANGO_A_YFINANCE[rango]
+        try:
+            hist = yf.Ticker(f"{ticker}.BA").history(period=period, interval=interval)
+        except Exception as exc:
+            return jsonify({"error": f"No se pudo obtener el histórico de Yahoo Finance: {exc}"}), 502
+
+        puntos = [
+            {"timestamp": int(idx.timestamp()), "price": round(float(fila["Close"]), 2)}
+            for idx, fila in hist.iterrows()
+        ]
+        return jsonify({
+            "ticker": ticker,
+            "fuente": "Yahoo Finance",
+            "limitado": len(puntos) == 0,
+            "puntos": puntos,
+        })
+
+    # Bonos / ONs / Letras: usamos lo que el propio backend fue acumulando
+    since_ts = int(time.time()) - RANGO_A_SEGUNDOS[rango]
+    filas = get_snapshots_since(ticker, since_ts)
+    puntos = [{"timestamp": ts, "price": price} for ts, price in filas]
+
+    primer_ts = get_first_snapshot_ts(ticker)
+    limitado = primer_ts is None or primer_ts > since_ts
+
+    return jsonify({
+        "ticker": ticker,
+        "fuente": "Histórico propio (acumulado desde que corre el backend)",
+        "limitado": limitado,
+        "desde": primer_ts,
+        "puntos": puntos,
+    })
+
+
 @app.route("/api/health")
 def health():
-    return jsonify({"status": "ok"})
+    return jsonify({"status": "ok", "yfinance_disponible": yf is not None})
 
+
+init_db()
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

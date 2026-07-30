@@ -46,9 +46,10 @@
           <option value="price-asc">Ordenar: Precio (menor a mayor)</option>
           <option value="variation-desc">Ordenar: Variación (mayor a menor)</option>
           <option value="variation-asc">Ordenar: Variación (menor a mayor)</option>
-          <option value="tir-desc">Ordenar: TIR (mayor a menor)</option>
+          <option value="volumen-desc">Ordenar: Volumen (mayor a menor)</option>
         </select>
       </div>
+      <p class="hint-text">Hacé clic en cualquier instrumento para ver la evolución de su precio.</p>
     </header>
 
     <main class="grid" id="bonds-container">
@@ -58,6 +59,34 @@
     <p id="empty-state" class="empty-state" hidden>
       No se encontraron instrumentos que coincidan con la búsqueda.
     </p>
+
+    <!-- Modal de histórico de precio -->
+    <div id="historial-modal" class="modal-overlay" hidden>
+      <div class="modal">
+        <button id="modal-close" class="modal-close" aria-label="Cerrar">×</button>
+        <div class="modal-header">
+          <h3 id="modal-ticker">-</h3>
+          <p id="modal-name" class="modal-subtitle">-</p>
+        </div>
+
+        <div class="range-tabs" id="range-tabs">
+          <button class="range-btn" data-rango="dia">Día</button>
+          <button class="range-btn" data-rango="semana">Semana</button>
+          <button class="range-btn active" data-rango="mes">Mes</button>
+          <button class="range-btn" data-rango="6meses">6 Meses</button>
+          <button class="range-btn" data-rango="1anio">1 Año</button>
+          <button class="range-btn" data-rango="5anios">5 Años</button>
+        </div>
+
+        <div class="chart-wrapper">
+          <canvas id="historial-chart" aria-label="Gráfico de evolución del precio" role="img"></canvas>
+        </div>
+
+        <p id="historial-note" class="calc-table-note" hidden></p>
+        <p id="historial-error" class="calc-error" hidden></p>
+      </div>
+    </div>
+
 
     <section class="calculator" aria-labelledby="calc-title">
       <h2 id="calc-title">Calculadora de interés compuesto</h2>
@@ -124,7 +153,7 @@
     </section>
 
     <footer class="disclaimer">
-      Precio y variación diaria en vivo vía data912.com (API pública con fines educativos, sin garantía de tiempo real de mercado) cuando el backend está disponible; caso contrario, datos de muestra. TIR, paridad, apertura y máx/mín son valores de referencia fijos. No constituye asesoramiento financiero.
+      Precio, variación, bid/ask y volumen en vivo vía data912.com (API pública con fines educativos, sin garantía de tiempo real de mercado) cuando el backend está disponible; caso contrario, datos de muestra. El histórico de acciones viene de Yahoo Finance; el de bonos/ONs/letras se acumula con el tiempo mientras el backend está corriendo. La clasificación panel líder/general es aproximada. No constituye asesoramiento financiero.
     </footer>
   </div>
 

@@ -1,52 +1,39 @@
 // ==========================================================================
 // El backend Python (carpeta /backend) expone GET /api/instrumentos con
-// precios en vivo (data912.com) combinados con el catálogo de instrumentos.
+// TODOS los bonos, ONs, letras y acciones en vivo (data912.com), y
+// GET /api/historial/<ticker> con la evolución del precio para el gráfico.
 // Si el backend no está corriendo, la app cae automáticamente a los datos
 // de muestra de abajo, para que la demo nunca se rompa.
 // ==========================================================================
 const API_BASE_URL = 'http://localhost:5000';
 
-// Datos de muestra / respaldo offline (se usan solo si el backend no responde)
-// category: 'bono' (Bono Soberano) | 'on' (Obligación Negociable) | 'letra' (Letra del Tesoro) | 'accion'
+// Datos de muestra / respaldo offline (se usan solo si el backend no responde).
+// El backend real trae TODOS los instrumentos; esto es solo un puñado para
+// que la demo funcione igual sin conexión.
 const mockBondsData = [
-  // --- Bonos Soberanos (USD) ---
-  { ticker: "AL30D", name: "Bonar 2030 (USD)",         price: 58.40, variation: 1.25,  tir: 12.8, paridad: 61.2, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-  { ticker: "GD30D", name: "Global 2030 (USD)",        price: 61.10, variation: -0.45, tir: 11.4, paridad: 64.5, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-  { ticker: "AL29D", name: "Bonar 2029 (USD)",         price: 59.80, variation: 2.10,  tir: 13.1, paridad: 62.9, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-  { ticker: "GD35D", name: "Global 2035 (USD)",        price: 48.20, variation: 0.00,  tir: 10.9, paridad: 51.3, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-  { ticker: "AL41D", name: "Bonar 2041 (USD)",         price: 42.50, variation: 0.85,  tir: 10.2, paridad: 45.8, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-  { ticker: "GD38D", name: "Global 2038 (USD)",        price: 45.90, variation: -0.20, tir: 10.5, paridad: 48.6, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-  { ticker: "AE38D", name: "Bonar 2038 (USD)",         price: 44.30, variation: 1.10,  tir: 10.7, paridad: 47.1, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
-
-  // --- Obligaciones Negociables (USD) ---
-  { ticker: "YMCXD", name: "YPF 2026 ON (USD)",        price: 97.20, variation: 0.15,  tir: 8.9,  paridad: 98.1, category: "on",     tipoLabel: "Obligación Negociable", currency: "USD" },
-  { ticker: "PNDCD", name: "Pampa Energía 2027 ON (USD)", price: 95.60, variation: -0.10, tir: 9.4, paridad: 96.8, category: "on",   tipoLabel: "Obligación Negociable", currency: "USD" },
-  { ticker: "TLC1D", name: "Telecom Argentina 2028 ON (USD)", price: 92.10, variation: 0.35, tir: 9.8, paridad: 93.5, category: "on", tipoLabel: "Obligación Negociable", currency: "USD" },
-  { ticker: "CRESD", name: "Cresud 2027 ON (USD)",     price: 90.30, variation: 0.60,  tir: 10.1, paridad: 91.7, category: "on",    tipoLabel: "Obligación Negociable", currency: "USD" },
-
-  // --- Letras del Tesoro (ARS) ---
-  { ticker: "S16E7", name: "Lecap S16E7 (ene 2027)",   price: 92.40, variation: 0.30,  tir: 38.5, paridad: 94.0, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
-  { ticker: "S30A7", name: "Lecap S30A7 (abr 2027)",   price: 88.10, variation: -0.15, tir: 40.2, paridad: 89.5, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
-  { ticker: "T15D7", name: "Boncap T15D7 (dic 2027)",  price: 79.50, variation: 0.55,  tir: 42.0, paridad: 81.0, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
-
-  // --- Acciones - Panel Líder (Merval, ARS) ---
-  { ticker: "GGAL", name: "Grupo Financiero Galicia",  price: 6850.00,  variation: 1.80,  open: 6730.00,  dayHigh: 6910.00,  dayLow: 6700.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "YPFD", name: "YPF S.A.",                  price: 38200.00, variation: -0.90, open: 38550.00, dayHigh: 38700.00, dayLow: 38050.00, category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "PAMP", name: "Pampa Energía",              price: 4210.00,  variation: 2.30,  open: 4110.00,  dayHigh: 4245.00,  dayLow: 4095.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "BMA",  name: "Banco Macro",                price: 9750.00,  variation: 0.50,  open: 9700.00,  dayHigh: 9820.00,  dayLow: 9660.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "ALUA", name: "Aluar",                      price: 980.00,   variation: -0.30, open: 985.00,   dayHigh: 992.00,   dayLow: 972.00,   category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "CEPU", name: "Central Puerto",             price: 2150.00,  variation: 1.10,  open: 2125.00,  dayHigh: 2170.00,  dayLow: 2110.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "TXAR", name: "Ternium Argentina",          price: 1620.00,  variation: 0.00,  open: 1618.00,  dayHigh: 1635.00,  dayLow: 1605.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-  { ticker: "BYMA", name: "Bolsas y Mercados Argentinos", price: 3480.00, variation: 0.70,  open: 3455.00,  dayHigh: 3510.00,  dayLow: 3440.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
-
-  // --- Acciones - Panel General (Merval, ARS) ---
-  { ticker: "CRES", name: "Cresud",                     price: 1890.00,  variation: -0.60, open: 1902.00,  dayHigh: 1915.00,  dayLow: 1880.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
-  { ticker: "EDN",  name: "Edenor",                     price: 1340.00,  variation: 1.40,  open: 1322.00,  dayHigh: 1352.00,  dayLow: 1315.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
-  { ticker: "LOMA", name: "Loma Negra",                  price: 2870.00,  variation: 0.20,  open: 2865.00,  dayHigh: 2890.00,  dayLow: 2850.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
-  { ticker: "SUPV", name: "Grupo Supervielle",           price: 970.00,   variation: -1.20, open: 982.00,   dayHigh: 990.00,   dayLow: 965.00,   category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
-  { ticker: "TGNO4", name: "Transportadora Gas del Norte", price: 1580.00, variation: 0.90, open: 1565.00,  dayHigh: 1595.00,  dayLow: 1558.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
-  { ticker: "MIRG", name: "Mirgor",                      price: 15200.00, variation: 2.60,  open: 14820.00, dayHigh: 15350.00, dayLow: 14800.00, category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
+  { ticker: "AL30D", name: "Bonar 2030 (USD)", price: 58.40, variation: 1.25, bid: 58.20, ask: 58.60, volumen: 125000, category: "bono", tipoLabel: "Bono Soberano", currency: "USD" },
+  { ticker: "GD30D", name: "Global 2030 (USD)", price: 61.10, variation: -0.45, bid: 60.90, ask: 61.30, volumen: 98000, category: "bono", tipoLabel: "Bono Soberano", currency: "USD" },
+  { ticker: "AL29D", name: "Bonar 2029 (USD)", price: 59.80, variation: 2.10, bid: 59.60, ask: 60.00, volumen: 87000, category: "bono", tipoLabel: "Bono Soberano", currency: "USD" },
+  { ticker: "GD35D", name: "Global 2035 (USD)", price: 48.20, variation: 0.00, bid: 48.00, ask: 48.40, volumen: 64000, category: "bono", tipoLabel: "Bono Soberano", currency: "USD" },
+  { ticker: "YMCXD", name: "YPF ON", price: 97.20, variation: 0.15, bid: 97.00, ask: 97.40, volumen: 32000, category: "on", tipoLabel: "Obligación Negociable", currency: "USD" },
+  { ticker: "PNDCD", name: "Pampa Energía ON", price: 95.60, variation: -0.10, bid: 95.40, ask: 95.80, volumen: 21000, category: "on", tipoLabel: "Obligación Negociable", currency: "USD" },
+  { ticker: "S16E7", name: "Lecap S16E7", price: 92.40, variation: 0.30, bid: 92.20, ask: 92.60, volumen: 210000, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
+  { ticker: "S30A7", name: "Lecap S30A7", price: 88.10, variation: -0.15, bid: 87.90, ask: 88.30, volumen: 178000, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
+  { ticker: "GGAL", name: "Grupo Financiero Galicia", price: 6850.00, variation: 1.80, bid: 6845.00, ask: 6855.00, volumen: 540000, category: "accion", panel: "lider", tipoLabel: "Acción", currency: "ARS" },
+  { ticker: "YPFD", name: "YPF S.A.", price: 38200.00, variation: -0.90, bid: 38150.00, ask: 38250.00, volumen: 310000, category: "accion", panel: "lider", tipoLabel: "Acción", currency: "ARS" },
+  { ticker: "PAMP", name: "Pampa Energía", price: 4210.00, variation: 2.30, bid: 4205.00, ask: 4215.00, volumen: 420000, category: "accion", panel: "lider", tipoLabel: "Acción", currency: "ARS" },
+  { ticker: "CRES", name: "Cresud", price: 1890.00, variation: -0.60, bid: 1885.00, ask: 1895.00, volumen: 96000, category: "accion", panel: "general", tipoLabel: "Acción", currency: "ARS" },
+  { ticker: "EDN", name: "Edenor", price: 1340.00, variation: 1.40, bid: 1335.00, ask: 1345.00, volumen: 88000, category: "accion", panel: "general", tipoLabel: "Acción", currency: "ARS" },
 ];
+
+// TIR de referencia SOLO para la calculadora de interés compuesto (dato que
+// la API pública no provee). Si un ticker no está acá, simplemente no
+// aparece en el selector — igual se puede usar una tasa manual.
+const TIR_REFERENCIA = {
+  AL30D: 12.8, GD30D: 11.4, AL29D: 13.1, GD35D: 10.9, AL41D: 10.2, GD38D: 10.5, AE38D: 10.7,
+  YMCXD: 8.9, PNDCD: 9.4, TLC1D: 9.8, CRESD: 10.1,
+  S16E7: 38.5, S30A7: 40.2, T15D7: 42.0,
+};
 
 // Estado de la aplicación: fuente de verdad para los datos, la búsqueda, el orden y el filtro activos
 const state = {
@@ -78,8 +65,6 @@ function applyFiltersAndRender() {
 
 /**
  * Ordena una lista de instrumentos según el criterio seleccionado
- * @param {Array} bonds
- * @param {string} criteria
  */
 function sortBonds(bonds, criteria) {
   const sorted = [...bonds];
@@ -93,8 +78,8 @@ function sortBonds(bonds, criteria) {
       return sorted.sort((a, b) => b.variation - a.variation);
     case "variation-asc":
       return sorted.sort((a, b) => a.variation - b.variation);
-    case "tir-desc":
-      return sorted.sort((a, b) => (b.tir ?? -Infinity) - (a.tir ?? -Infinity));
+    case "volumen-desc":
+      return sorted.sort((a, b) => (b.volumen ?? 0) - (a.volumen ?? 0));
     case "ticker":
     default:
       return sorted.sort((a, b) => a.ticker.localeCompare(b.ticker));
@@ -102,8 +87,19 @@ function sortBonds(bonds, criteria) {
 }
 
 /**
- * Renderiza la lista de instrumentos en el contenedor principal del DOM
- * @param {Array} bonds - Lista de objetos de instrumentos
+ * Formatea un volumen grande de forma compacta (ej: 1.2M, 340K)
+ */
+function formatVolumen(v) {
+  if (v === undefined || v === null) return '—';
+  if (v >= 1e9) return (v / 1e9).toFixed(1) + 'B';
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return String(v);
+}
+
+/**
+ * Renderiza la lista de instrumentos en el contenedor principal del DOM.
+ * Cada tarjeta es clickeable y abre el modal de histórico de precio.
  */
 function renderBonds(bonds) {
   const container = document.getElementById('bonds-container');
@@ -114,25 +110,24 @@ function renderBonds(bonds) {
     const changeClass = isPositive ? 'positive' : 'negative';
     const sign = isPositive ? '+' : '';
     const currencySymbol = bond.currency === 'ARS' ? 'ARS $' : 'USD $';
-    const badgeClass = bond.category === 'accion' ? `badge-accion-${bond.panel}` : `badge-${bond.category}`;
+    const badgeClass = bond.category === 'accion' ? `badge-accion-${bond.panel || 'general'}` : `badge-${bond.category}`;
+    const badgeLabel = bond.category === 'accion'
+      ? (bond.panel === 'lider' ? 'Acción Líder' : 'Acción General')
+      : bond.tipoLabel;
 
-    const metricsHtml = bond.tir !== undefined
-      ? `
-        <span class="metric"><span class="metric-label">TIR</span> ${bond.tir.toFixed(1)}%</span>
-        <span class="metric"><span class="metric-label">Paridad</span> ${bond.paridad.toFixed(1)}%</span>
-      `
-      : `
-        <span class="metric"><span class="metric-label">Apertura</span> $${bond.open.toFixed(2)}</span>
-        <span class="metric"><span class="metric-label">Máx/Mín</span> $${bond.dayHigh.toFixed(2)} / $${bond.dayLow.toFixed(2)}</span>
-      `;
+    const bidText = bond.bid !== undefined && bond.bid !== null ? bond.bid.toFixed(2) : '—';
+    const askText = bond.ask !== undefined && bond.ask !== null ? bond.ask.toFixed(2) : '—';
 
     const card = document.createElement('div');
     card.className = 'card';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `Ver histórico de ${bond.ticker}`);
 
     card.innerHTML = `
       <div class="card-top">
         <div class="ticker">${bond.ticker}</div>
-        <span class="badge ${badgeClass}">${bond.tipoLabel}</span>
+        <span class="badge ${badgeClass}">${badgeLabel}</span>
       </div>
       <div class="bond-name">${bond.name}</div>
       <div class="price">${currencySymbol}${bond.price.toFixed(2)}</div>
@@ -140,9 +135,18 @@ function renderBonds(bonds) {
         ${sign}${bond.variation.toFixed(2)}%
       </div>
       <div class="metrics">
-        ${metricsHtml}
+        <span class="metric"><span class="metric-label">Bid / Ask</span> ${bidText} / ${askText}</span>
+        <span class="metric"><span class="metric-label">Volumen</span> ${formatVolumen(bond.volumen)}</span>
       </div>
     `;
+
+    card.addEventListener('click', () => openHistorialModal(bond.ticker, bond.name));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openHistorialModal(bond.ticker, bond.name);
+      }
+    });
 
     container.appendChild(card);
   });
@@ -150,17 +154,11 @@ function renderBonds(bonds) {
   updateTimestamp();
 }
 
-/**
- * Muestra u oculta el mensaje de "sin resultados"
- */
 function toggleEmptyState(isEmpty) {
   document.getElementById('empty-state').hidden = !isEmpty;
   document.getElementById('bonds-container').hidden = isEmpty;
 }
 
-/**
- * Actualiza la hora de la última consulta realizada
- */
 function updateTimestamp() {
   const timestampEl = document.getElementById('timestamp');
   const now = new Date();
@@ -186,9 +184,6 @@ function randomizedMockData() {
   });
 }
 
-/**
- * Actualiza el indicador de "Datos en vivo" / "Datos de muestra" junto al timestamp
- */
 function updateBackendStatusBanner() {
   const el = document.getElementById('backend-status');
   if (state.usingLiveBackend) {
@@ -202,8 +197,7 @@ function updateBackendStatusBanner() {
 
 /**
  * Carga los instrumentos desde el backend Python (/api/instrumentos).
- * Si falla la conexión, cae a los datos de muestra (con una pequeña
- * variación aleatoria cuando se llama desde el botón "Actualizar").
+ * Si falla la conexión, cae a los datos de muestra.
  */
 async function loadInstruments({ isRefresh = false } = {}) {
   try {
@@ -222,9 +216,6 @@ async function loadInstruments({ isRefresh = false } = {}) {
   updateBackendStatusBanner();
 }
 
-/**
- * Handler del botón "Actualizar": vuelve a pedir los datos al backend
- */
 function refreshBonds() {
   const btn = document.getElementById('refresh-btn');
   btn.classList.add('spinning');
@@ -235,16 +226,190 @@ function refreshBonds() {
 }
 
 // ==========================================================================
+// Modal de histórico de precio (se abre al hacer click en una tarjeta)
+// ==========================================================================
+
+let historialTickerActual = null;
+
+function openHistorialModal(ticker, name) {
+  historialTickerActual = ticker;
+  document.getElementById('modal-ticker').textContent = ticker;
+  document.getElementById('modal-name').textContent = name;
+  document.getElementById('historial-modal').hidden = false;
+
+  document.querySelectorAll('#range-tabs .range-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('#range-tabs .range-btn[data-rango="mes"]').classList.add('active');
+
+  loadHistorial(ticker, 'mes');
+}
+
+function closeHistorialModal() {
+  document.getElementById('historial-modal').hidden = true;
+  historialTickerActual = null;
+}
+
+async function loadHistorial(ticker, rango) {
+  const errorEl = document.getElementById('historial-error');
+  const noteEl = document.getElementById('historial-note');
+  errorEl.hidden = true;
+  noteEl.hidden = true;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/historial/${ticker}?rango=${rango}`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'No se pudo obtener el histórico');
+    }
+
+    if (!data.puntos || data.puntos.length === 0) {
+      drawHistorialChart([]);
+      noteEl.textContent = data.limitado
+        ? 'Todavía no hay datos acumulados para este rango. El histórico de bonos/ONs/letras se arma solo, con el tiempo, mientras el backend esté corriendo.'
+        : 'No hay datos disponibles para este instrumento.';
+      noteEl.hidden = false;
+      return;
+    }
+
+    drawHistorialChart(data.puntos);
+
+    if (data.limitado) {
+      noteEl.textContent = `Mostrando los datos disponibles (fuente: ${data.fuente}). Todavía no se acumuló el rango completo pedido.`;
+      noteEl.hidden = false;
+    }
+  } catch (err) {
+    console.error(err);
+    drawHistorialChart([]);
+    errorEl.textContent = 'No se pudo conectar con el backend para traer el histórico.';
+    errorEl.hidden = false;
+  }
+}
+
+function formatHistorialLabel(ts, spanSeconds) {
+  const date = new Date(ts * 1000);
+  if (spanSeconds > 60 * 60 * 24 * 200) {
+    return date.toLocaleDateString('es-AR', { month: 'short', year: '2-digit' });
+  }
+  if (spanSeconds > 60 * 60 * 24 * 2) {
+    return date.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+  }
+  return date.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Dibuja el gráfico de histórico de precio (usado por el modal de cada instrumento)
+ */
+function drawHistorialChart(points) {
+  const canvas = document.getElementById('historial-chart');
+  const dpr = window.devicePixelRatio || 1;
+  const cssWidth = canvas.clientWidth || canvas.parentElement.clientWidth;
+  const cssHeight = 240;
+
+  canvas.width = cssWidth * dpr;
+  canvas.height = cssHeight * dpr;
+  canvas.style.width = cssWidth + 'px';
+  canvas.style.height = cssHeight + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+  if (!points.length) return;
+
+  const prices = points.map(p => p.price);
+  const minPrice = Math.min(...prices);
+  const maxPrice = Math.max(...prices);
+  const spanSeconds = points[points.length - 1].timestamp - points[0].timestamp;
+
+  const paddingLeft = 62;
+  const paddingRight = 12;
+  const paddingTop = 14;
+  const paddingBottom = 26;
+  const chartWidth = cssWidth - paddingLeft - paddingRight;
+  const chartHeight = cssHeight - paddingTop - paddingBottom;
+
+  const xForIndex = (i) => paddingLeft + (i / (points.length - 1 || 1)) * chartWidth;
+  const yForPrice = (price) => {
+    if (maxPrice === minPrice) return paddingTop + chartHeight / 2;
+    return paddingTop + chartHeight - ((price - minPrice) / (maxPrice - minPrice)) * chartHeight;
+  };
+
+  // Grilla + etiquetas de precio
+  const divisions = 4;
+  ctx.font = '11px Consolas, "SF Mono", monospace';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let d = 0; d <= divisions; d++) {
+    const price = minPrice + ((maxPrice - minPrice) / divisions) * d;
+    const y = yForPrice(price);
+
+    ctx.strokeStyle = '#334155';
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.moveTo(paddingLeft, y);
+    ctx.lineTo(cssWidth - paddingRight, y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(price.toFixed(2), paddingLeft - 8, y);
+  }
+
+  // Etiquetas de fecha en el eje X
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const labelStep = Math.ceil(points.length / 6) || 1;
+  points.forEach((p, i) => {
+    if (i % labelStep === 0 || i === points.length - 1) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(formatHistorialLabel(p.timestamp, spanSeconds), xForIndex(i), cssHeight - paddingBottom + 6);
+    }
+  });
+
+  // Área bajo la curva
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = xForIndex(i);
+    const y = yForPrice(p.price);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(xForIndex(points.length - 1), paddingTop + chartHeight);
+  ctx.lineTo(xForIndex(0), paddingTop + chartHeight);
+  ctx.closePath();
+  const gradient = ctx.createLinearGradient(0, paddingTop, 0, paddingTop + chartHeight);
+  gradient.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+  gradient.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  // Línea de precio
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = xForIndex(i);
+    const y = yForPrice(p.price);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (points.length <= 60) {
+    ctx.fillStyle = '#38bdf8';
+    points.forEach((p, i) => {
+      const x = xForIndex(i);
+      const y = yForPrice(p.price);
+      ctx.beginPath();
+      ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+}
+
+// ==========================================================================
 // Calculadora de interés compuesto
 // ==========================================================================
 
-/**
- * Calcula el crecimiento compuesto de una inversión
- * @param {number} principal - Monto inicial
- * @param {number} ratePercent - Tasa anual en porcentaje (ej: 12 para 12%)
- * @param {number} years - Plazo en años (puede ser fraccionario)
- * @returns {{finalAmount: number, totalGain: number, yearlyBreakdown: Array}}
- */
 function calculateCompoundInterest(principal, ratePercent, years) {
   const r = ratePercent / 100;
   const finalAmount = principal * Math.pow(1 + r, years);
@@ -260,7 +425,6 @@ function calculateCompoundInterest(principal, ratePercent, years) {
       gain: amountAtYear - principal,
     });
   }
-  // Si el plazo tiene una fracción de año, agregamos el punto final exacto
   if (years > wholeYears) {
     yearlyBreakdown.push({
       year: Number(years.toFixed(2)),
@@ -273,28 +437,16 @@ function calculateCompoundInterest(principal, ratePercent, years) {
 }
 
 /**
- * Llena el selector de instrumentos de la calculadora, agrupado por tipo
+ * Llena el selector de instrumentos de la calculadora usando TIR_REFERENCIA
+ * (independiente de state.bonds, porque la API en vivo no provee TIR)
  */
 function populateCalcInstrumentSelect() {
   const select = document.getElementById('calc-instrument');
-  const groups = {
-    bono: { label: 'Bonos Soberanos', el: null },
-    on: { label: 'Obligaciones Negociables', el: null },
-    letra: { label: 'Letras del Tesoro', el: null },
-  };
-
-  state.bonds.forEach(bond => {
-    const group = groups[bond.category];
-    if (!group) return; // Las acciones no tienen TIR y no aplican a esta calculadora
-    if (!group.el) {
-      group.el = document.createElement('optgroup');
-      group.el.label = group.label;
-      select.appendChild(group.el);
-    }
+  Object.entries(TIR_REFERENCIA).forEach(([ticker, tir]) => {
     const option = document.createElement('option');
-    option.value = bond.ticker;
-    option.textContent = `${bond.ticker} — TIR ${bond.tir.toFixed(1)}%`;
-    group.el.appendChild(option);
+    option.value = ticker;
+    option.textContent = `${ticker} — TIR ${tir.toFixed(1)}%`;
+    select.appendChild(option);
   });
 }
 
@@ -314,9 +466,6 @@ function formatCurrency(amount, currencyLabel) {
   return currencyLabel ? `${currencyLabel} ${formatted}` : `$ ${formatted}`;
 }
 
-/**
- * Formatea un número grande de forma compacta para las etiquetas del eje Y (ej: 12.3K, 1.2M)
- */
 function formatCompactAmount(amount) {
   if (amount >= 1e9) return (amount / 1e9).toFixed(1) + 'B';
   if (amount >= 1e6) return (amount / 1e6).toFixed(1) + 'M';
@@ -324,15 +473,8 @@ function formatCompactAmount(amount) {
   return amount.toFixed(0);
 }
 
-// Guarda el último cálculo para poder redibujar el gráfico si cambia el tamaño de la ventana
 let lastChartData = null;
 
-/**
- * Dibuja el gráfico de evolución del capital invertido en el <canvas>
- * @param {Array} breakdown - Lista de {year, amount, gain} (sin recortar, a diferencia de la tabla)
- * @param {number} principal - Monto inicial invertido
- * @param {string} currencyLabel - 'USD', 'ARS' o vacío
- */
 function drawChart(breakdown, principal, currencyLabel) {
   const canvas = document.getElementById('calc-chart');
   const dpr = window.devicePixelRatio || 1;
@@ -362,7 +504,6 @@ function drawChart(breakdown, principal, currencyLabel) {
   const xForIndex = (i) => paddingLeft + (i / (points.length - 1 || 1)) * chartWidth;
   const yForAmount = (amt) => paddingTop + chartHeight - (amt / (maxAmount || 1)) * chartHeight;
 
-  // Líneas de grilla horizontales + etiquetas del eje Y
   const divisions = 4;
   ctx.font = '11px Consolas, "SF Mono", monospace';
   ctx.textAlign = 'right';
@@ -383,7 +524,6 @@ function drawChart(breakdown, principal, currencyLabel) {
     ctx.fillText(formatCompactAmount(amt), paddingLeft - 8, y);
   }
 
-  // Etiquetas del eje X (año), evitando amontonarlas si hay muchos puntos
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const labelStep = Math.ceil(points.length / 8) || 1;
@@ -394,7 +534,6 @@ function drawChart(breakdown, principal, currencyLabel) {
     }
   });
 
-  // Área bajo la curva (degradé)
   ctx.beginPath();
   points.forEach((p, i) => {
     const x = xForIndex(i);
@@ -410,7 +549,6 @@ function drawChart(breakdown, principal, currencyLabel) {
   ctx.fillStyle = gradient;
   ctx.fill();
 
-  // Línea de evolución del capital
   ctx.beginPath();
   points.forEach((p, i) => {
     const x = xForIndex(i);
@@ -421,7 +559,6 @@ function drawChart(breakdown, principal, currencyLabel) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Puntos individuales (se omiten si hay demasiados años para no saturar el gráfico)
   if (points.length <= 30) {
     ctx.fillStyle = '#38bdf8';
     points.forEach((p, i) => {
@@ -494,7 +631,6 @@ function runCalculator() {
 
   document.getElementById('calc-result').hidden = false;
 
-  // El gráfico usa el desglose completo (sin recortar a 20 filas como la tabla)
   lastChartData = { breakdown: yearlyBreakdown, principal: amount, currencyLabel };
   drawChart(yearlyBreakdown, amount, currencyLabel);
 }
@@ -502,7 +638,7 @@ function runCalculator() {
 // Inicialización al cargar el script
 document.addEventListener('DOMContentLoaded', async () => {
   await loadInstruments();
-  populateCalcInstrumentSelect(); // Se llama una sola vez: el catálogo de tickers no cambia al refrescar precios
+  populateCalcInstrumentSelect();
 
   document.getElementById('search-input').addEventListener('input', (e) => {
     state.search = e.target.value;
@@ -526,13 +662,28 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('calc-instrument').addEventListener('change', (e) => {
-    const bond = state.bonds.find(b => b.ticker === e.target.value);
-    if (bond) {
-      document.getElementById('calc-rate').value = bond.tir.toFixed(1);
+    const tir = TIR_REFERENCIA[e.target.value];
+    if (tir !== undefined) {
+      document.getElementById('calc-rate').value = tir.toFixed(1);
     }
   });
 
   document.getElementById('calc-btn').addEventListener('click', runCalculator);
+
+  // Modal de histórico
+  document.getElementById('modal-close').addEventListener('click', closeHistorialModal);
+  document.getElementById('historial-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'historial-modal') closeHistorialModal();
+  });
+  document.querySelectorAll('#range-tabs .range-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#range-tabs .range-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (historialTickerActual) {
+        loadHistorial(historialTickerActual, btn.dataset.rango);
+      }
+    });
+  });
 
   let resizeTimeout;
   window.addEventListener('resize', () => {
@@ -540,6 +691,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     resizeTimeout = setTimeout(() => {
       if (lastChartData) {
         drawChart(lastChartData.breakdown, lastChartData.principal, lastChartData.currencyLabel);
+      }
+      if (historialTickerActual && !document.getElementById('historial-modal').hidden) {
+        const activeRango = document.querySelector('#range-tabs .range-btn.active').dataset.rango;
+        loadHistorial(historialTickerActual, activeRango);
       }
     }, 150);
   });
