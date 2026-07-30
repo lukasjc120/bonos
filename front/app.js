@@ -1,22 +1,13 @@
 // ==========================================================================
-// Datos de muestra (Sustituir por llamada fetch() a tu API / backend)
-// Para conectar una API real, reemplazá loadBonds() por algo como:
-//
-//   async function loadBonds() {
-//     try {
-//       const res = await fetch('https://tu-api.com/instrumentos');
-//       if (!res.ok) throw new Error('Respuesta no válida del servidor');
-//       state.bonds = await res.json();
-//     } catch (err) {
-//       showError('No se pudieron cargar las cotizaciones. Intentá de nuevo.');
-//       console.error(err);
-//       return;
-//     }
-//     applyFiltersAndRender();
-//   }
+// El backend Python (carpeta /backend) expone GET /api/instrumentos con
+// precios en vivo (data912.com) combinados con el catálogo de instrumentos.
+// Si el backend no está corriendo, la app cae automáticamente a los datos
+// de muestra de abajo, para que la demo nunca se rompa.
 // ==========================================================================
+const API_BASE_URL = 'http://localhost:5000';
 
-// category: 'bono' (Bono Soberano) | 'on' (Obligación Negociable) | 'letra' (Letra del Tesoro)
+// Datos de muestra / respaldo offline (se usan solo si el backend no responde)
+// category: 'bono' (Bono Soberano) | 'on' (Obligación Negociable) | 'letra' (Letra del Tesoro) | 'accion'
 const mockBondsData = [
   // --- Bonos Soberanos (USD) ---
   { ticker: "AL30D", name: "Bonar 2030 (USD)",         price: 58.40, variation: 1.25,  tir: 12.8, paridad: 61.2, category: "bono",  tipoLabel: "Bono Soberano", currency: "USD" },
@@ -39,22 +30,22 @@ const mockBondsData = [
   { ticker: "T15D7", name: "Boncap T15D7 (dic 2027)",  price: 79.50, variation: 0.55,  tir: 42.0, paridad: 81.0, category: "letra", tipoLabel: "Letra del Tesoro", currency: "ARS" },
 
   // --- Acciones - Panel Líder (Merval, ARS) ---
-  { ticker: "GGAL", name: "Grupo Financiero Galicia",  price: 6850.00,  variation: 1.80,  open: 6730.00,  dayHigh: 6910.00,  dayLow: 6700.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "YPFD", name: "YPF S.A.",                  price: 38200.00, variation: -0.90, open: 38550.00, dayHigh: 38700.00, dayLow: 38050.00, category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "PAMP", name: "Pampa Energía",              price: 4210.00,  variation: 2.30,  open: 4110.00,  dayHigh: 4245.00,  dayLow: 4095.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "BMA",  name: "Banco Macro",                price: 9750.00,  variation: 0.50,  open: 9700.00,  dayHigh: 9820.00,  dayLow: 9660.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "ALUA", name: "Aluar",                      price: 980.00,   variation: -0.30, open: 985.00,   dayHigh: 992.00,   dayLow: 972.00,   category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "CEPU", name: "Central Puerto",             price: 2150.00,  variation: 1.10,  open: 2125.00,  dayHigh: 2170.00,  dayLow: 2110.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "TXAR", name: "Ternium Argentina",          price: 1620.00,  variation: 0.00,  open: 1618.00,  dayHigh: 1635.00,  dayLow: 1605.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
-  { ticker: "BYMA", name: "Bolsas y Mercados Argentinos", price: 3480.00, variation: 0.70,  open: 3455.00,  dayHigh: 3510.00,  dayLow: 3440.00,  category: "accion", panel: "lider",   tipoLabel: "Panel Líder", currency: "ARS" },
+  { ticker: "GGAL", name: "Grupo Financiero Galicia",  price: 6850.00,  variation: 1.80,  open: 6730.00,  dayHigh: 6910.00,  dayLow: 6700.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "YPFD", name: "YPF S.A.",                  price: 38200.00, variation: -0.90, open: 38550.00, dayHigh: 38700.00, dayLow: 38050.00, category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "PAMP", name: "Pampa Energía",              price: 4210.00,  variation: 2.30,  open: 4110.00,  dayHigh: 4245.00,  dayLow: 4095.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "BMA",  name: "Banco Macro",                price: 9750.00,  variation: 0.50,  open: 9700.00,  dayHigh: 9820.00,  dayLow: 9660.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "ALUA", name: "Aluar",                      price: 980.00,   variation: -0.30, open: 985.00,   dayHigh: 992.00,   dayLow: 972.00,   category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "CEPU", name: "Central Puerto",             price: 2150.00,  variation: 1.10,  open: 2125.00,  dayHigh: 2170.00,  dayLow: 2110.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "TXAR", name: "Ternium Argentina",          price: 1620.00,  variation: 0.00,  open: 1618.00,  dayHigh: 1635.00,  dayLow: 1605.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
+  { ticker: "BYMA", name: "Bolsas y Mercados Argentinos", price: 3480.00, variation: 0.70,  open: 3455.00,  dayHigh: 3510.00,  dayLow: 3440.00,  category: "accion", panel: "lider",   tipoLabel: "Acción Líder", currency: "ARS" },
 
   // --- Acciones - Panel General (Merval, ARS) ---
-  { ticker: "CRES", name: "Cresud",                     price: 1890.00,  variation: -0.60, open: 1902.00,  dayHigh: 1915.00,  dayLow: 1880.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
-  { ticker: "EDN",  name: "Edenor",                     price: 1340.00,  variation: 1.40,  open: 1322.00,  dayHigh: 1352.00,  dayLow: 1315.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
-  { ticker: "LOMA", name: "Loma Negra",                  price: 2870.00,  variation: 0.20,  open: 2865.00,  dayHigh: 2890.00,  dayLow: 2850.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
-  { ticker: "SUPV", name: "Grupo Supervielle",           price: 970.00,   variation: -1.20, open: 982.00,   dayHigh: 990.00,   dayLow: 965.00,   category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
-  { ticker: "TGNO4", name: "Transportadora Gas del Norte", price: 1580.00, variation: 0.90, open: 1565.00,  dayHigh: 1595.00,  dayLow: 1558.00,  category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
-  { ticker: "MIRG", name: "Mirgor",                      price: 15200.00, variation: 2.60,  open: 14820.00, dayHigh: 15350.00, dayLow: 14800.00, category: "accion", panel: "general", tipoLabel: "Panel General", currency: "ARS" },
+  { ticker: "CRES", name: "Cresud",                     price: 1890.00,  variation: -0.60, open: 1902.00,  dayHigh: 1915.00,  dayLow: 1880.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
+  { ticker: "EDN",  name: "Edenor",                     price: 1340.00,  variation: 1.40,  open: 1322.00,  dayHigh: 1352.00,  dayLow: 1315.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
+  { ticker: "LOMA", name: "Loma Negra",                  price: 2870.00,  variation: 0.20,  open: 2865.00,  dayHigh: 2890.00,  dayLow: 2850.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
+  { ticker: "SUPV", name: "Grupo Supervielle",           price: 970.00,   variation: -1.20, open: 982.00,   dayHigh: 990.00,   dayLow: 965.00,   category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
+  { ticker: "TGNO4", name: "Transportadora Gas del Norte", price: 1580.00, variation: 0.90, open: 1565.00,  dayHigh: 1595.00,  dayLow: 1558.00,  category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
+  { ticker: "MIRG", name: "Mirgor",                      price: 15200.00, variation: 2.60,  open: 14820.00, dayHigh: 15350.00, dayLow: 14800.00, category: "accion", panel: "general", tipoLabel: "Acción General", currency: "ARS" },
 ];
 
 // Estado de la aplicación: fuente de verdad para los datos, la búsqueda, el orden y el filtro activos
@@ -75,7 +66,7 @@ function applyFiltersAndRender() {
     const filterKey = bond.category === "accion" ? `${bond.category}-${bond.panel}` : bond.category;
     const matchesType = state.typeFilter === "all" || state.typeFilter === filterKey;
     const matchesTerm = bond.ticker.toLowerCase().includes(term) ||
-bond.name.toLowerCase().includes(term);
+                         bond.name.toLowerCase().includes(term);
     return matchesType && matchesTerm;
   });
 
@@ -177,14 +168,12 @@ function updateTimestamp() {
 }
 
 /**
- * Simula una actualización de precios (reemplazar por fetch real cuando haya backend)
+ * Genera una variación aleatoria leve sobre los datos de muestra, para que la
+ * demo offline (sin backend) se sienta viva al apretar "Actualizar".
  */
-function refreshBonds() {
-  const btn = document.getElementById('refresh-btn');
-  btn.classList.add('spinning');
-
-  state.bonds = state.bonds.map(bond => {
-    const priceDelta = (Math.random() - 0.5) * 0.8;
+function randomizedMockData() {
+  return mockBondsData.map(bond => {
+    const priceDelta = (Math.random() - 0.5) * (bond.price * 0.01);
     const newPrice = Math.max(0, bond.price + priceDelta);
     const newVariation = ((newPrice - bond.price) / bond.price) * 100 + bond.variation * 0.3;
 
@@ -192,14 +181,57 @@ function refreshBonds() {
       ...bond,
       price: newPrice,
       variation: Number(newVariation.toFixed(2)),
+      live: false,
     };
   });
+}
 
-  // Pequeño delay para que el ícono de refresco sea perceptible
-  setTimeout(() => {
-    applyFiltersAndRender();
-    btn.classList.remove('spinning');
-  }, 400);
+/**
+ * Actualiza el indicador de "Datos en vivo" / "Datos de muestra" junto al timestamp
+ */
+function updateBackendStatusBanner() {
+  const el = document.getElementById('backend-status');
+  if (state.usingLiveBackend) {
+    el.textContent = '● Datos en vivo (data912.com)';
+    el.className = 'backend-status live';
+  } else {
+    el.textContent = '● Datos de muestra (backend no disponible)';
+    el.className = 'backend-status mock';
+  }
+}
+
+/**
+ * Carga los instrumentos desde el backend Python (/api/instrumentos).
+ * Si falla la conexión, cae a los datos de muestra (con una pequeña
+ * variación aleatoria cuando se llama desde el botón "Actualizar").
+ */
+async function loadInstruments({ isRefresh = false } = {}) {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/instrumentos`);
+    if (!res.ok) throw new Error('Respuesta no válida del backend');
+    const data = await res.json();
+    state.bonds = data;
+    state.usingLiveBackend = true;
+  } catch (err) {
+    console.warn(`No se pudo conectar al backend en ${API_BASE_URL}, usando datos de muestra.`, err);
+    state.bonds = isRefresh ? randomizedMockData() : mockBondsData.map(b => ({ ...b, live: false }));
+    state.usingLiveBackend = false;
+  }
+
+  applyFiltersAndRender();
+  updateBackendStatusBanner();
+}
+
+/**
+ * Handler del botón "Actualizar": vuelve a pedir los datos al backend
+ */
+function refreshBonds() {
+  const btn = document.getElementById('refresh-btn');
+  btn.classList.add('spinning');
+
+  loadInstruments({ isRefresh: true }).finally(() => {
+    setTimeout(() => btn.classList.remove('spinning'), 400);
+  });
 }
 
 // ==========================================================================
@@ -468,9 +500,9 @@ function runCalculator() {
 }
 
 // Inicialización al cargar el script
-document.addEventListener('DOMContentLoaded', () => {
-  applyFiltersAndRender();
-  populateCalcInstrumentSelect();
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadInstruments();
+  populateCalcInstrumentSelect(); // Se llama una sola vez: el catálogo de tickers no cambia al refrescar precios
 
   document.getElementById('search-input').addEventListener('input', (e) => {
     state.search = e.target.value;

@@ -55,6 +55,18 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.backend-status {
+  font-weight: 600;
+}
+
+.backend-status.live {
+  color: var(--green);
+}
+
+.backend-status.mock {
+  color: var(--gold);
+}
+
 .refresh-btn {
   display: inline-flex;
   align-items: center;
